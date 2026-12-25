@@ -41,7 +41,7 @@ fn tok_hash_view(view : StringView) -> UInt32 {
   let len = view.length()
   let mut h : UInt32 = tok_hash_init
   for i in 0..<len {
-    let code = view.code_unit_at(i)
+    let code = view[i]
     h = tok_hash_step(h, code)
   }
   h
