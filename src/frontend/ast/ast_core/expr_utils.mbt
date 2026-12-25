@@ -69,8 +69,8 @@ pub fn parse_int64_literal(text : String) -> Int64? {
   let underscore = 95
   let mut base = 10
   let mut start = 0
-  if len >= 2 && text.code_unit_at(0).to_int() == zero {
-    let second = text.code_unit_at(1).to_int()
+  if len >= 2 && text[0].to_int() == zero {
+    let second = text[1].to_int()
     if second == x_lower || second == x_upper {
       base = 16
       start = 2
@@ -109,7 +109,7 @@ pub fn parse_int64_literal(text : String) -> Int64? {
   let mut any_digit = start == 1
   let mut i = start
   while i < len {
-    let ch = text.code_unit_at(i).to_int()
+    let ch = text[i].to_int()
     i = i + 1
     if ch == underscore {
       continue

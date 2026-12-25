@@ -78,14 +78,14 @@ fn split_listfile_args(contents : String) -> Array[String] {
   let len = contents.length()
   let mut i = 0
   while i < len {
-    while i < len && is_cli_whitespace(contents.code_unit_at(i).to_int()) {
+    while i < len && is_cli_whitespace(contents[i].to_int()) {
       i = i + 1
     }
     if i >= len {
       break
     }
     let start = i
-    while i < len && !is_cli_whitespace(contents.code_unit_at(i).to_int()) {
+    while i < len && !is_cli_whitespace(contents[i].to_int()) {
       i = i + 1
     }
     args.push(@util.slice_string(contents, start, i))
