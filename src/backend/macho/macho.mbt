@@ -8,7 +8,7 @@ pub type Reloc = @object.Reloc
 type FastMap[K, V] = @util.FastMap[K, V]
 
 ///|
-fn[K, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
+fn[K : Hash + Eq, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
   @util.fast_map_new(capacity?)
 }
 
@@ -239,10 +239,10 @@ fn macho_section_info(name : String) -> MachoSectionInfo {
 
 ///|
 fn build_strtab(symbols : Array[ObjSymbol]) -> (Bytes, Array[Int32]) {
-  let buf = @buffer.new(size_hint=8 + symbols.length() * 8)
+  let buf = Buffer(capacity=8 + symbols.length() * 8)
   buf.write_string_utf8(" "[:])
   buf.write_byte(0)
-  let offsets : Array[Int32] = Array::new(capacity=symbols.length())
+  let offsets : Array[Int32] = Array(capacity=symbols.length())
   for sym in symbols {
     let off = buf.length()
     offsets.push(off)
@@ -264,7 +264,7 @@ fn build_symtab(
   offsets : Array[Int32],
   section_index : FastMap[String, Int32],
 ) -> Bytes {
-  let buf = @buffer.new(size_hint=symbols.length() * 16)
+  let buf = Buffer(capacity=symbols.length() * 16)
   let mut idx = 0
   while idx < symbols.length() {
     let sym = symbols[idx]
@@ -451,7 +451,7 @@ pub fn encode_macho_object(
   }
   let stroff = symoff + symtab.length()
   let ncmds = segment_order.length() + 3
-  let out = @buffer.new(size_hint=stroff + strtab.length())
+  let out = Buffer(capacity=stroff + strtab.length())
   out.write_uint_le(MH_MAGIC_64)
   out.write_int_le(CPU_TYPE_ARM64)
   out.write_int_le(CPU_SUBTYPE_ARM64_ALL)
@@ -563,9 +563,9 @@ pub fn encode_macho_object(
     out.write_byte(0)
     fileoff = fileoff + 1
   }
-  out.write_bytes(symtab)
+  out.write_bytesview(symtab)
   fileoff = fileoff + symtab.length()
-  out.write_bytes(strtab)
+  out.write_bytesview(strtab)
   out.to_bytes()
 }
 

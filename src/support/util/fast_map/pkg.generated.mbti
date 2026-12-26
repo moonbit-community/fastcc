@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hackwaly/fastcc/support/util/fast_map"
 
 import {
@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn[K, V] fast_map_new(capacity? : Int32) -> @hashmap.HashMap[K, V]
+pub fn[K : Hash + Eq, V] fast_map_new(capacity? : Int32) -> @hashmap.HashMap[K, V]
 
 // Errors
 

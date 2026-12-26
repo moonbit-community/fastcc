@@ -14,13 +14,14 @@
 // License along with this library.  If not, see <https://www.gnu.org/licenses/>.
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub struct FuncSig {
   return_type : @ast.CType
   params : Array[@ast.CType]
   varargs : Bool
   is_old_style : Bool
   call_conv : @ast.CallConv
-} derive(Show, Eq, ToJson)
+}
 
 ///|
 pub struct RecordDef {
@@ -38,6 +39,7 @@ pub(all) struct FieldAccessInfo {
 }
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum BuiltinCallKind {
   ChooseExpr
   Expect
@@ -49,7 +51,7 @@ pub(all) enum BuiltinCallKind {
   VaEnd
   FrameAddress
   ReturnAddress
-} derive(Show, Eq, ToJson)
+}
 
 ///|
 pub struct SemContext {
@@ -1797,7 +1799,7 @@ fn resolve_type_inner(
         if param_changed {
           any_changed = true
           if out_params is None {
-            let arr : Array[@ast.CType] = Array::new(capacity=len)
+            let arr : Array[@ast.CType] = Array(capacity=len)
             for j = 0; j < i; j = j + 1 {
               arr.push(params[j])
             }
@@ -2517,7 +2519,7 @@ fn scan_digits(
 
 ///|
 fn slice_string_sem(text : String, start : Int32, end : Int32) -> String {
-  text.view(start_offset=start, end_offset=end).to_string()
+  text.exact_view(start~, end~).to_owned()
 }
 
 ///|
@@ -5527,14 +5529,14 @@ fn type_eq(a : @ast.CType, b : @ast.CType) -> Bool {
         params=a_params,
         varargs=a_varargs,
         is_old_style=a_old,
-        call_conv=a_call
+        call_conv=a_call,
       ),
       Function(
         return_type=b_ret,
         params=b_params,
         varargs=b_varargs,
         is_old_style=b_old,
-        call_conv=b_call
+        call_conv=b_call,
       ),
     ) => {
       if !type_eq(a_ret, b_ret) {
@@ -5602,14 +5604,14 @@ fn types_compatible_for_decl(a : @ast.CType, b : @ast.CType) -> Bool {
         params=a_params,
         varargs=a_varargs,
         is_old_style=a_old,
-        call_conv=a_call
+        call_conv=a_call,
       ),
       Function(
         return_type=b_ret,
         params=b_params,
         varargs=b_varargs,
         is_old_style=b_old,
-        call_conv=b_call
+        call_conv=b_call,
       ),
     ) => {
       if !types_compatible_for_decl(a_ret, b_ret) {
@@ -5673,14 +5675,14 @@ fn types_compatible_for_generic(a : @ast.CType, b : @ast.CType) -> Bool {
         params=a_params,
         varargs=a_varargs,
         is_old_style=a_old,
-        call_conv=a_call
+        call_conv=a_call,
       ),
       Function(
         return_type=b_ret,
         params=b_params,
         varargs=b_varargs,
         is_old_style=b_old,
-        call_conv=b_call
+        call_conv=b_call,
       ),
     ) => {
       if !types_compatible_for_generic(a_ret, b_ret) {

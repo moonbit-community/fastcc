@@ -407,29 +407,29 @@ pub fn new_preprocessor(
   let pp = {
     host,
     lexer: @lexer.new_lexer(file, diags, interner, keyword_ids, lexeme_pool),
-    lexer_stack: Array::new(capacity=include_stack_capacity),
-    held_stack: Array::new(capacity=include_stack_capacity),
-    path_stack: Array::new(capacity=include_stack_capacity),
-    dir_stack: Array::new(capacity=include_stack_capacity),
+    lexer_stack: Array(capacity=include_stack_capacity),
+    held_stack: Array(capacity=include_stack_capacity),
+    path_stack: Array(capacity=include_stack_capacity),
+    dir_stack: Array(capacity=include_stack_capacity),
     current_path: file.path,
     current_dir: dir_name(file.path),
     logical_path: file.path,
-    logical_path_stack: Array::new(capacity=include_stack_capacity),
+    logical_path_stack: Array(capacity=include_stack_capacity),
     line_adjust: 0,
-    line_adjust_stack: Array::new(capacity=include_stack_capacity),
-    include_paths: Array::new(capacity=include_stack_capacity),
+    line_adjust_stack: Array(capacity=include_stack_capacity),
+    include_paths: Array(capacity=include_stack_capacity),
     diags,
     map,
     macros: [],
     macro_push_stacks: [],
     macro_epoch: 0,
-    pending: Array::new(capacity=pending_capacity),
+    pending: Array(capacity=pending_capacity),
     held: None,
-    cond_stack: Array::new(capacity=cond_capacity),
+    cond_stack: Array(capacity=cond_capacity),
     active: true,
     ms_struct_mode: false,
-    expanding: Array::new(capacity=cond_capacity),
-    expanding_guards: Array::new(capacity=cond_capacity),
+    expanding: Array(capacity=cond_capacity),
+    expanding_guards: Array(capacity=cond_capacity),
     date_literal,
     time_literal,
     interner,
@@ -887,7 +887,7 @@ pub fn skip_inactive(pp : Preprocessor) -> Unit {
 
 ///|
 pub fn read_directive_text(pp : Preprocessor) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder::StringBuilder()
   let mut saw_non_ws = false
   while true {
     match @lexer.peek_char(pp.lexer) {
@@ -926,7 +926,7 @@ pub fn slice_tokens(
   if start >= tokens.length() {
     return []
   }
-  tokens[start:tokens.length()].to_array()
+  tokens[start:tokens.length()].to_owned()
 }
 
 ///|
@@ -939,7 +939,7 @@ pub fn prefix_tokens(
   }
   let total_len = tokens.length()
   let capacity = if total_len > end { total_len } else { end }
-  let out : Array[@tokens.Token] = Array::new(capacity~)
+  let out : Array[@tokens.Token] = Array(capacity~)
   let mut i = 0
   while i < end {
     out.push(tokens[i])
@@ -1001,7 +1001,7 @@ pub fn parse_include_path(
     })
   }
   if args[0].kind == Lt {
-    let sb = StringBuilder::new()
+    let sb = StringBuilder::StringBuilder()
     let mut i = 1
     while i < args.length() {
       if args[i].kind == Gt {
@@ -1032,7 +1032,7 @@ pub fn parse_has_include_path(
     })
   }
   if args[0].kind == Lt {
-    let sb = StringBuilder::new()
+    let sb = StringBuilder::StringBuilder()
     let mut i = 1
     while i < args.length() {
       if args[i].kind == Gt {
@@ -1414,7 +1414,7 @@ pub fn stringize_tokens(
   if size_hint > 0 {
     size_hint = size_hint - 1
   }
-  let sb = StringBuilder::new(size_hint~)
+  let sb = StringBuilder::StringBuilder(capacity=size_hint)
   let mut first = true
   let mut prev : @tokens.Token? = None
   for tok in tokens {
@@ -1470,7 +1470,7 @@ pub fn escape_string(text : String) -> String {
   if i == len {
     return text
   }
-  let sb = StringBuilder::new(size_hint=len)
+  let sb = StringBuilder::StringBuilder(capacity=len)
   let mut j = 0
   while j < len {
     let code = text[j]
@@ -1731,7 +1731,7 @@ pub fn substitute_macro(
       tokens_need_expansion(pp, macro_def.replacement),
     )
   }
-  let out : Array[@tokens.Token] = Array::new(
+  let out : Array[@tokens.Token] = Array(
     capacity=macro_def.replacement.length(),
   )
   let mut needs_expand = false
@@ -2248,7 +2248,7 @@ pub fn normalize_macro_tokens(
   if !needs_copy {
     return tokens
   }
-  let out : Array[@tokens.Token] = Array::new(capacity=tokens.length())
+  let out : Array[@tokens.Token] = Array(capacity=tokens.length())
   for tok in tokens {
     out.push({
       kind: tok.kind,
@@ -2277,7 +2277,7 @@ pub fn expand_if_tokens(
     return expand_tokens(pp, tokens)
   }
   let len = tokens.length()
-  let out : Array[@tokens.Token] = Array::new(capacity=len)
+  let out : Array[@tokens.Token] = Array(capacity=len)
   let segment : Array[@tokens.Token] = []
   let mut i = 0
   while i < len {
@@ -2432,7 +2432,7 @@ pub fn add_hidden_tokens(
   tokens : Array[@tokens.Token],
   id : Int32,
 ) -> Array[@tokens.Token] {
-  let out : Array[@tokens.Token] = Array::new(capacity=tokens.length())
+  let out : Array[@tokens.Token] = Array(capacity=tokens.length())
   for tok in tokens {
     out.push(add_hidden(pp, tok, id))
   }

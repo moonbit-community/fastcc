@@ -45,26 +45,26 @@ fn new_parser(pp : @preproc.Preprocessor) -> Parser {
   let buffer_capacity = 64
   let scope_capacity = 128
   let override_capacity = 128
-  let typedef_counts : Array[Int32] = Array::new(capacity=id_capacity)
-  let typedef_values : Array[@ast.CType?] = Array::new(capacity=id_capacity)
-  let typedef_scope_levels : Array[Int32] = Array::new(capacity=id_capacity)
-  let typedef_scope_stack : Array[Int32] = Array::new(capacity=scope_capacity)
+  let typedef_counts : Array[Int32] = Array(capacity=id_capacity)
+  let typedef_values : Array[@ast.CType?] = Array(capacity=id_capacity)
+  let typedef_scope_levels : Array[Int32] = Array(capacity=id_capacity)
+  let typedef_scope_stack : Array[Int32] = Array(capacity=scope_capacity)
   typedef_scope_stack.push(1)
-  let typedef_overrides : Array[Array[(Int32, @ast.CType?, Int32)]] = Array::new(
+  let typedef_overrides : Array[Array[(Int32, @ast.CType?, Int32)]] = Array(
     capacity=override_capacity,
   )
   typedef_overrides.push([])
-  let pending_typedef_scopes : Array[Bool] = Array::new(capacity=scope_capacity)
-  let tag_values : Array[Int32] = Array::new(capacity=id_capacity)
-  let tag_scope_levels : Array[Int32] = Array::new(capacity=id_capacity)
-  let tag_scope_stack : Array[Int32] = Array::new(capacity=scope_capacity)
+  let pending_typedef_scopes : Array[Bool] = Array(capacity=scope_capacity)
+  let tag_values : Array[Int32] = Array(capacity=id_capacity)
+  let tag_scope_levels : Array[Int32] = Array(capacity=id_capacity)
+  let tag_scope_stack : Array[Int32] = Array(capacity=scope_capacity)
   tag_scope_stack.push(1)
-  let tag_overrides : Array[Array[(Int32, Int32, Int32)]] = Array::new(
+  let tag_overrides : Array[Array[(Int32, Int32, Int32)]] = Array(
     capacity=override_capacity,
   )
   tag_overrides.push([])
-  let pending_tag_scopes : Array[Bool] = Array::new(capacity=scope_capacity)
-  let buffer : Array[@tokens.Token] = Array::new(capacity=buffer_capacity)
+  let pending_tag_scopes : Array[Bool] = Array(capacity=scope_capacity)
+  let buffer : Array[@tokens.Token] = Array(capacity=buffer_capacity)
   let next_typedef_scope_id = 2
   let next_tag_scope_id = 2
   let builtin_defs = [
@@ -177,7 +177,7 @@ fn parse_translation_unit_with(p : Parser) -> @ast.TranslationUnit {
   } else if decl_capacity > 16384 {
     decl_capacity = 16384
   }
-  let decls : Array[@ast.Decl] = Array::new(capacity=decl_capacity)
+  let decls : Array[@ast.Decl] = Array(capacity=decl_capacity)
   while !is_at_end(p) {
     match parse_decl(p) {
       Some(items) =>
@@ -990,7 +990,7 @@ fn parse_typeof_spec(p : Parser, loc : @source.SrcLoc) -> @ast.CType? {
 
 ///|
 fn normalize_attr_name(name : String) -> String {
-  name.trim(chars="_").to_string().to_lower()
+  name.trim(chars="_").to_owned().to_lower()
 }
 
 ///|
@@ -1004,7 +1004,7 @@ fn parse_attr_string(p : Parser, loc : @source.SrcLoc) -> String? {
   if peek_token(p).kind != StrLit {
     return Some(part)
   }
-  let sb = StringBuilder::new(size_hint=token_lexeme_len(p, tok))
+  let sb = StringBuilder::StringBuilder(capacity=token_lexeme_len(p, tok))
   sb.write_string(part)
   while peek_token(p).kind is StrLit {
     let next_tok = advance_token(p)
@@ -1366,7 +1366,7 @@ fn parse_attribute_clause(p : Parser, loc : @source.SrcLoc) -> @ast.Attributes {
           let raw = if peek_token(p).kind is IntLit {
             let tok = advance_token(p)
             let parsed = try
-              @string.parse_int(token_lexeme(p, tok), base=0)
+              @string.parse_int(token_lexeme(p, tok), radix=0)
             catch {
               _ => 0
             } noraise {
@@ -1613,7 +1613,7 @@ fn parse_field_declarator(
 fn parse_initializer(p : Parser) -> @ast.Initializer {
   if p.current.kind is LBrace {
     let lbrace = advance_token(p)
-    let items : Array[@ast.InitItem] = Array::new(capacity=4)
+    let items : Array[@ast.InitItem] = Array(capacity=4)
     if p.current.kind is RBrace {
       advance_token(p) |> ignore
       return List(items~, loc=lbrace.loc)
@@ -1643,7 +1643,7 @@ fn parse_initializer(p : Parser) -> @ast.Initializer {
 fn parse_designator_list(
   p : Parser,
 ) -> (Array[@ast.InitDesignator], @source.SrcLoc) {
-  let designators : Array[@ast.InitDesignator] = Array::new(capacity=2)
+  let designators : Array[@ast.InitDesignator] = Array(capacity=2)
   let mut start_loc = peek_token(p).loc
   let mut saw_old_style = false
   while true {
@@ -2488,7 +2488,7 @@ fn parse_param_declarator(
 fn parse_compound_stmt(p : Parser, loc : @source.SrcLoc) -> @ast.Stmt {
   p.pending_typedef_scopes.push(false)
   p.pending_tag_scopes.push(false)
-  let stmts : Array[@ast.Stmt] = Array::new(capacity=8)
+  let stmts : Array[@ast.Stmt] = Array(capacity=8)
   while true {
     match p.current.kind {
       Eof | RBrace => break
@@ -2630,7 +2630,7 @@ fn parse_stmt(p : Parser) -> @ast.Stmt {
           }
           return TagDef(ty=base, loc=semi.loc)
         } else {
-          let decls : Array[@ast.VarDecl] = Array::new(capacity=4)
+          let decls : Array[@ast.VarDecl] = Array(capacity=4)
           let mut decl_loc = tok.loc
           let mut saw_decl = false
           while true {
@@ -2842,7 +2842,7 @@ fn parse_for_init(p : Parser) -> @ast.Stmt? {
           }
           return Some(TagDef(ty=base, loc=semi.loc))
         } else {
-          let decls : Array[@ast.VarDecl] = Array::new(capacity=4)
+          let decls : Array[@ast.VarDecl] = Array(capacity=4)
           let mut decl_loc = peek_token(p).loc
           let mut saw_decl = false
           while true {
@@ -3334,7 +3334,7 @@ fn parse_postfix_tail(p : Parser, base : @ast.Expr) -> @ast.Expr {
 
 ///|
 fn parse_call_args(p : Parser) -> Array[@ast.Expr] {
-  let args : Array[@ast.Expr] = Array::new(capacity=4)
+  let args : Array[@ast.Expr] = Array(capacity=4)
   match p.current.kind {
     RParen => {
       advance_token(p) |> ignore
@@ -3587,7 +3587,7 @@ fn parse_string_literal_expr(p : Parser, first : @tokens.Token) -> @ast.Expr {
       loc=first.loc,
     )
   }
-  let sb = StringBuilder::new(size_hint=token_lexeme_len(p, first))
+  let sb = StringBuilder::StringBuilder(capacity=token_lexeme_len(p, first))
   let mut byte_len = len
   sb.write_string(value)
   while peek_token(p).kind is StrLit {
@@ -3620,7 +3620,7 @@ fn decode_string_literal(
     start = 2
   }
   let size_hint = if len > start + 1 { len - (start + 1) } else { 0 }
-  let sb = StringBuilder::new(size_hint~)
+  let sb = StringBuilder::StringBuilder(capacity=size_hint)
   let mut i = start
   let mut count = 0
   while i + 1 < len {

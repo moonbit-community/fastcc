@@ -112,9 +112,15 @@ test "arm64 fill nops" {
 }
 
 ///|
-test "panic arm64 fill nops alignment" {
+test "arm64 fill nops alignment error" {
   let emitter = @arm64.new_arm64_emitter()
-  @arm64.gen_fill_nops(emitter, 6)
+  let succeeded = try {
+    @arm64.gen_fill_nops(emitter, 6)
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(succeeded)
 }
 
 ///|

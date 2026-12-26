@@ -1,11 +1,13 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hackwaly/fastcc/sem/sem_core"
 
 import {
   "hackwaly/fastcc/frontend/ast/ast_core",
   "hackwaly/fastcc/support/diag/diag_core",
   "hackwaly/fastcc/support/source/source_core",
+  "moonbitlang/core/debug",
   "moonbitlang/core/hashmap",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -114,6 +116,7 @@ pub fn union_size_align(SemContext, Array[@ast_core.Field], @ast_core.Attributes
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) enum BuiltinCallKind {
   ChooseExpr
   Expect
@@ -125,7 +128,7 @@ pub(all) enum BuiltinCallKind {
   VaEnd
   FrameAddress
   ReturnAddress
-} derive(Eq, Show, ToJson)
+}
 
 type EnumConstOverride
 
@@ -137,13 +140,14 @@ pub(all) struct FieldAccessInfo {
   bit_unit_size : Int32?
 }
 
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub struct FuncSig {
   return_type : @ast_core.CType
   params : Array[@ast_core.CType]
   varargs : Bool
   is_old_style : Bool
   call_conv : @ast_core.CallConv
-} derive(Eq, Show, ToJson)
+}
 
 type LocalOverride
 

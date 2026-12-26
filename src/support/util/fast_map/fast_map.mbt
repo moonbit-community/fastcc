@@ -17,9 +17,9 @@
 pub type FastMap[K, V] = @hashmap.HashMap[K, V]
 
 ///|
-pub fn[K, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
+pub fn[K : Hash + Eq, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
   match capacity {
-    None => @hashmap.new()
-    Some(value) => @hashmap.new(capacity=value)
+    None => @hashmap.HashMap([])
+    Some(value) => @hashmap.HashMap([], capacity=value)
   }
 }

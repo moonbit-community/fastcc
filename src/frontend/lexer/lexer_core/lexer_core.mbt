@@ -341,7 +341,7 @@ pub fn is_bin_digit(code : UInt16) -> Bool {
 
 ///|
 pub fn slice_to_view(text : String, start : Int32, end : Int32) -> StringView {
-  text.view(start_offset=start, end_offset=end)
+  text.exact_view(start~, end~)
 }
 
 ///|

@@ -8,7 +8,6 @@ import {
   "hackwaly/fastcc/support/diag",
   "hackwaly/fastcc/support/source",
   "hackwaly/fastcc/testutil",
-  "moonbitlang/core/buffer",
   "moonbitlang/x/fs",
   "moonbitlang/core/encoding/utf8" @encoding/utf8,
   "hackwaly/fastcc/host/default_host",

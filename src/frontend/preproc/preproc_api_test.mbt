@@ -758,7 +758,7 @@ test "preproc api skip inactive line comments" {
 ///|
 test "preproc api large source capacities" {
   let size = 8_500_000
-  let sb = StringBuilder::new(size_hint=size)
+  let sb = StringBuilder::StringBuilder(capacity=size)
   for _ in 0..<size {
     sb.write_char('a')
   }

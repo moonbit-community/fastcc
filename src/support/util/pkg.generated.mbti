@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hackwaly/fastcc/support/util"
 
 import {
@@ -8,7 +8,7 @@ import {
 // Values
 pub let char_is_unsigned : Bool
 
-pub fn[K, V] fast_map_new(capacity? : Int32) -> @hashmap.HashMap[K, V]
+pub fn[K : Hash + Eq, V] fast_map_new(capacity? : Int32) -> @hashmap.HashMap[K, V]
 
 pub fn hex_digit_value(UInt16) -> Int32?
 

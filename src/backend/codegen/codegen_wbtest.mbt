@@ -28,7 +28,7 @@ fn read_padded_name(bytes : Bytes, offset : Int32) -> String {
   while end < 16 && bytes[offset + end] != 0 {
     end = end + 1
   }
-  let buf = @buffer.new()
+  let buf = Buffer()
   let mut i = 0
   while i < end {
     buf.write_byte(bytes[offset + i])

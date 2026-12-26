@@ -14,28 +14,32 @@
 // License along with this library.  If not, see <https://www.gnu.org/licenses/>.
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct TypeQual {
   is_const : Bool
   is_volatile : Bool
   is_restrict : Bool
   is_atomic : Bool
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum AlignSpec {
   Default
   Expr(expr~ : Expr)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum Visibility {
   Default
   Hidden
   Internal
   Protected
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum CallConv {
   Default
   Cdecl
@@ -43,7 +47,7 @@ pub(all) enum CallConv {
   Fastcall
   Thiscall
   Regparm(count~ : Int32)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
 pub fn normalize_call_conv(call_conv : CallConv?) -> CallConv {
@@ -66,6 +70,7 @@ pub fn merge_call_conv(existing : CallConv, incoming : CallConv) -> CallConv {
 }
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct Attributes {
   aligned : AlignSpec?
   packed : Bool
@@ -86,7 +91,7 @@ pub(all) struct Attributes {
   dll_export : Bool
   nodecorate : Bool
   nodebug : Bool
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
 pub fn empty_attrs() -> Attributes {
@@ -315,31 +320,35 @@ pub fn apply_call_conv_to_type(ty : CType, call_conv : CallConv) -> CType {
 }
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum CIntKind {
   Char
   Short
   Int
   Long
   LongLong
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum CFloatKind {
   Float
   Double
   LongDouble
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum StorageClass {
   Default
   Extern
   Static
   Auto
   Register
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum CType {
   Void
   Bool
@@ -351,13 +360,13 @@ pub(all) enum CType {
     name~ : String,
     id~ : Int32,
     fields~ : Array[RecordItem]?,
-    attrs~ : Attributes
+    attrs~ : Attributes,
   )
   Union(
     name~ : String,
     id~ : Int32,
     fields~ : Array[RecordItem]?,
-    attrs~ : Attributes
+    attrs~ : Attributes,
   )
   Enum(name~ : String, id~ : Int32, items~ : Array[EnumItem]?)
   TypeofExpr(expr~ : Expr)
@@ -366,13 +375,14 @@ pub(all) enum CType {
     params~ : Array[CType],
     varargs~ : Bool,
     is_old_style~ : Bool,
-    call_conv~ : CallConv
+    call_conv~ : CallConv,
   )
   Attributed(attrs~ : Attributes, base~ : CType)
   Qualified(qual~ : TypeQual, base~ : CType)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct Field {
   name : String
   id : Int32
@@ -380,38 +390,43 @@ pub(all) struct Field {
   bit_width : Expr?
   attrs : Attributes
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct StaticAssert {
   expr : Expr
   message : String?
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum RecordItem {
   Field(Field)
   StaticAssert(StaticAssert)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct EnumItem {
   name : String
   id : Int32
   value : Expr?
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct Param {
   name : String
   id : Int32
   ty : CType
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct FuncDef {
   name : String
   id : Int32
@@ -424,9 +439,10 @@ pub(all) struct FuncDef {
   attrs : Attributes
   body : Stmt
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct FuncDecl {
   name : String
   id : Int32
@@ -438,9 +454,10 @@ pub(all) struct FuncDecl {
   is_inline : Bool
   attrs : Attributes
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct VarDecl {
   name : String
   id : Int32
@@ -449,9 +466,10 @@ pub(all) struct VarDecl {
   storage : StorageClass
   attrs : Attributes
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum Decl {
   FuncDef(FuncDef)
   FuncDecl(FuncDecl)
@@ -460,20 +478,22 @@ pub(all) enum Decl {
     name~ : String,
     ty~ : CType,
     attrs~ : Attributes,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   TagDef(ty~ : CType, loc~ : @source.SrcLoc)
   StaticAssert(StaticAssert)
   Asm(AsmStmt)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct TranslationUnit {
   decls : Array[Decl]
   expr_id_max : Int32
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum UnaryOp {
   Plus
   Minus
@@ -485,9 +505,10 @@ pub(all) enum UnaryOp {
   PreDec
   PostInc
   PostDec
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum BinaryOp {
   Assign
   AddAssign
@@ -519,9 +540,10 @@ pub(all) enum BinaryOp {
   BitOr
   LogAnd
   LogOr
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum Expr {
   IntLit(value~ : String, node_id~ : Int32, loc~ : @source.SrcLoc)
   FloatLit(value~ : String, node_id~ : Int32, loc~ : @source.SrcLoc)
@@ -530,32 +552,32 @@ pub(all) enum Expr {
     value~ : String,
     length~ : Int32,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   Ident(name~ : String, id~ : Int32, node_id~ : Int32, loc~ : @source.SrcLoc)
   LabelAddr(
     name~ : String,
     id~ : Int32,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   BuiltinTypesCompatibleP(
     a~ : CType,
     b~ : CType,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   BuiltinOffsetof(
     ty~ : CType,
     path~ : Array[String],
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   BuiltinVaArg(
     list~ : Expr,
     ty~ : CType,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   Unary(op~ : UnaryOp, expr~ : Expr, node_id~ : Int32, loc~ : @source.SrcLoc)
   Cast(ty~ : CType, expr~ : Expr, node_id~ : Int32, loc~ : @source.SrcLoc)
@@ -563,7 +585,7 @@ pub(all) enum Expr {
     ty~ : CType,
     init~ : Initializer,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   StmtExpr(stmts~ : Array[Stmt], node_id~ : Int32, loc~ : @source.SrcLoc)
   SizeofExpr(expr~ : Expr, node_id~ : Int32, loc~ : @source.SrcLoc)
@@ -575,20 +597,20 @@ pub(all) enum Expr {
     left~ : Expr,
     right~ : Expr,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   Conditional(
     cond~ : Expr,
     then_expr~ : Expr,
     else_expr~ : Expr,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   Call(
     callee~ : Expr,
     args~ : Array[Expr],
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   Index(base~ : Expr, index~ : Expr, node_id~ : Int32, loc~ : @source.SrcLoc)
   Member(
@@ -597,39 +619,44 @@ pub(all) enum Expr {
     id~ : Int32,
     is_arrow~ : Bool,
     node_id~ : Int32,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum InitDesignator {
   Index(expr~ : Expr, loc~ : @source.SrcLoc)
   IndexRange(start~ : Expr, end~ : Expr, loc~ : @source.SrcLoc)
   Field(name~ : String, id~ : Int32, loc~ : @source.SrcLoc)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct InitItem {
   designators : Array[InitDesignator]
   value : Initializer
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum Initializer {
   Expr(expr~ : Expr, loc~ : @source.SrcLoc)
   List(items~ : Array[InitItem], loc~ : @source.SrcLoc)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct AsmOperand {
   name : String?
   constraint : String
   expr : Expr
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct AsmStmt {
   template : String
   outputs : Array[AsmOperand]
@@ -639,16 +666,17 @@ pub(all) struct AsmStmt {
   is_volatile : Bool
   is_goto : Bool
   loc : @source.SrcLoc
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum Stmt {
   Compound(stmts~ : Array[Stmt], loc~ : @source.SrcLoc)
   If(
     cond~ : Expr,
     then_branch~ : Stmt,
     else_branch~ : Stmt?,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   While(cond~ : Expr, body~ : Stmt, loc~ : @source.SrcLoc)
   DoWhile(cond~ : Expr, body~ : Stmt, loc~ : @source.SrcLoc)
@@ -657,7 +685,7 @@ pub(all) enum Stmt {
     cond~ : Expr?,
     step~ : Expr?,
     body~ : Stmt,
-    loc~ : @source.SrcLoc
+    loc~ : @source.SrcLoc,
   )
   Switch(cond~ : Expr, body~ : Stmt, loc~ : @source.SrcLoc)
   Case(expr~ : Expr, end_expr~ : Expr?, body~ : Stmt, loc~ : @source.SrcLoc)
@@ -674,7 +702,7 @@ pub(all) enum Stmt {
   TagDef(ty~ : CType, loc~ : @source.SrcLoc)
   StaticAssert(StaticAssert)
   Empty(loc~ : @source.SrcLoc)
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
 let default_int_type_value : CType = Int(kind=Int, unsigned=false)

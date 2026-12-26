@@ -4,7 +4,3 @@ import {
   "hackwaly/fastcc/support/intern",
   "hackwaly/fastcc/support/source",
 }
-
-import {
-  "moonbitlang/core/json",
-} for "wbtest"

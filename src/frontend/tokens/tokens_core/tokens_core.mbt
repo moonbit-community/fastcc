@@ -14,6 +14,7 @@
 // License along with this library.  If not, see <https://www.gnu.org/licenses/>.
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) enum TokenKind {
   Eof
   Invalid
@@ -112,16 +113,22 @@ pub(all) enum TokenKind {
   CaretAssign
   Hash
   HashHash
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
+pub impl Show for TokenKind with fn output(self, logger) {
+  logger.write_string(Repr(self).to_string())
+}
+
+///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct Token {
   kind : TokenKind
   value : Int32
   loc : @source.SrcLoc
   line_start : Bool
   hidden : Int32
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
 pub let empty_hidden : Int32 = 0
@@ -179,7 +186,7 @@ pub fn new_lexeme_pool(capacity? : Int32) -> LexemePool {
     None => { entries: [], }
     Some(value) => {
       let cap = if value > 0 { value } else { 0 }
-      { entries: Array::new(capacity=cap), }
+      { entries: Array(capacity=cap), }
     }
   }
 }

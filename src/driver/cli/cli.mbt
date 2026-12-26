@@ -29,10 +29,11 @@ pub struct CliConfig {
 }
 
 ///|
+#derive(Debug, Eq, ToJson)
 pub(all) enum CliMacroAction {
   Define(name~ : String, value~ : String?)
   Undef(name~ : String)
-} derive(Show, Debug, Eq, ToJson)
+}
 
 ///|
 pub(all) enum CliParse {
@@ -375,7 +376,7 @@ pub fn parse_cli_args(host~ : &@host.Host, args : Array[String]) -> CliParse {
     println("error: -run requires an input file")
     return Error
   }
-  if inputs.length() == 0 {
+  if inputs.length() == 0 && (compile_only || run || link_inputs.length() == 0) {
     println("error: no input files")
     print_usage()
     return Error
