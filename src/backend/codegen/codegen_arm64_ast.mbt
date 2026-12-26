@@ -32,7 +32,7 @@ type ObjSymbol = @macho.ObjSymbol
 type FastMap[K, V] = @util.FastMap[K, V]
 
 ///|
-fn[K, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
+fn[K : Hash + Eq, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
   @util.fast_map_new(capacity?)
 }
 
@@ -404,7 +404,7 @@ fn parse_hex_float_literal_value(text : String) -> Double? {
   if exp_str.length() == 0 {
     return None
   }
-  let exp = try @string.parse_int(exp_str, base=10) catch {
+  let exp = try @string.parse_int(exp_str, radix=10) catch {
     _ => return None
   } noraise {
     v => v
@@ -432,9 +432,9 @@ fn parse_hex_float_literal_value(text : String) -> Double? {
     seen_digit = true
     if seen_dot {
       frac_scale = frac_scale / 16.0
-      frac_value = frac_value + Double::from_int(digit) * frac_scale
+      frac_value = frac_value + digit.to_double() * frac_scale
     } else {
-      int_value = int_value * 16.0 + Double::from_int(digit)
+      int_value = int_value * 16.0 + digit.to_double()
     }
     j = j + 1
   }
@@ -565,7 +565,7 @@ fn eval_float_const_value(
           if is_int_like(cast_ty) {
             match eval_float_const_value(sem, inner, loc) {
               None => None
-              Some(v) => Some(Double::from_int(v.to_int()))
+              Some(v) => Some(v.to_int().to_double())
             }
           } else {
             eval_float_const_value(sem, inner, loc)
@@ -575,7 +575,7 @@ fn eval_float_const_value(
     _ =>
       match const_int_from_expr(sem, expr, loc) {
         None => None
-        Some(v) => Some(Double::from_int(v))
+        Some(v) => Some(v.to_double())
       }
   }
 }
@@ -1094,7 +1094,7 @@ fn static_local_func_name(base_name : String) -> String? {
   let mut i = start
   while i < len {
     if base_name[i] == 46 {
-      return Some(base_name.view(start_offset=start, end_offset=i).to_string())
+      return Some(base_name.exact_view(start~, end=i).to_owned())
     }
     i = i + 1
   }
@@ -3199,9 +3199,7 @@ fn designators_with_range_index(
   designators : Array[@ast.InitDesignator],
   idx : Int32,
 ) -> Array[@ast.InitDesignator] {
-  let result : Array[@ast.InitDesignator] = Array::new(
-    capacity=designators.length(),
-  )
+  let result : Array[@ast.InitDesignator] = Array(capacity=designators.length())
   let mut replaced = false
   for des in designators {
     match des {
@@ -3456,7 +3454,7 @@ fn collect_elided_array_items_codegen(
     Some(n) => if n < 0 { 0 } else { start + n }
   }
   let max_items = if limit <= start { 0 } else { limit - start }
-  let collected : Array[@ast.InitItem] = Array::new(capacity=max_items)
+  let collected : Array[@ast.InitItem] = Array(capacity=max_items)
   let mut idx = start
   while idx < items.length() && idx < limit {
     let item = items[idx]
@@ -4559,12 +4557,12 @@ priv struct SymTable {
 fn new_symtab_with_capacity(capacity : Int32) -> SymTable {
   let cap = if capacity > 0 { capacity } else { 0 }
   {
-    names: Array::new(capacity=cap),
+    names: Array(capacity=cap),
     name_to_id: fast_map_new(capacity=cap),
     externals: fast_map_new(capacity=cap),
     link_cache: fast_map_new(capacity=cap),
-    ident_syms: Array::new(capacity=cap),
-    call_layout_cache: Array::new(capacity=cap),
+    ident_syms: Array(capacity=cap),
+    call_layout_cache: Array(capacity=cap),
   }
 }
 
@@ -5344,12 +5342,12 @@ fn arm64_pcs_aux(
   let mut nx = 0
   let mut nv = 0
   let mut ns = 32
-  let locs : Array[Int32] = Array::new(capacity=types.length())
-  let sizes : Array[Int32] = Array::new(capacity=types.length())
-  let aligns : Array[Int32] = Array::new(capacity=types.length())
-  let hfa_counts : Array[Int32] = Array::new(capacity=types.length())
-  let hfa_sizes : Array[Int32] = Array::new(capacity=types.length())
-  let is_agg_list : Array[Bool] = Array::new(capacity=types.length())
+  let locs : Array[Int32] = Array(capacity=types.length())
+  let sizes : Array[Int32] = Array(capacity=types.length())
+  let aligns : Array[Int32] = Array(capacity=types.length())
+  let hfa_counts : Array[Int32] = Array(capacity=types.length())
+  let hfa_sizes : Array[Int32] = Array(capacity=types.length())
+  let is_agg_list : Array[Bool] = Array(capacity=types.length())
   let is_macho = true
   for i = 0; i < types.length(); i = i + 1 {
     let ty = types[i]
@@ -5681,7 +5679,7 @@ fn gen_call_direct(
     Some(s) =>
       if !s.varargs && !s.is_old_style && args.length() == s.params.length() {
         let mut needs_custom = false
-        let built : Array[@ast.CType] = Array::new(capacity=args.length())
+        let built : Array[@ast.CType] = Array(capacity=args.length())
         let mut i = 0
         while i < args.length() {
           let arg = args[i]
@@ -5704,7 +5702,7 @@ fn gen_call_direct(
           use_sig_params = true
         }
       } else {
-        let built : Array[@ast.CType] = Array::new(capacity=args.length())
+        let built : Array[@ast.CType] = Array(capacity=args.length())
         let mut i = 0
         while i < args.length() {
           let arg = args[i]
@@ -5727,7 +5725,7 @@ fn gen_call_direct(
         arg_tys = built
       }
     None => {
-      let built : Array[@ast.CType] = Array::new(capacity=args.length())
+      let built : Array[@ast.CType] = Array(capacity=args.length())
       let mut i = 0
       while i < args.length() {
         let arg = args[i]
@@ -5881,8 +5879,8 @@ fn gen_call_with_layout(
   let arg_is_agg = layout.arg_is_agg
   let stack_args_size = align_up(layout.stack_size, 16)
   let caller_saved_regs = caller_saved_regs_list
-  let spill_offs : Array[Int32?] = Array::new(capacity=args.length())
-  let copy_offs : Array[Int32?] = Array::new(capacity=args.length())
+  let spill_offs : Array[Int32?] = Array(capacity=args.length())
+  let copy_offs : Array[Int32?] = Array(capacity=args.length())
   let mut scratch_off = stack_args_size
   let mut i = 0
   while i < args.length() {
@@ -6117,7 +6115,7 @@ fn gen_call_with_layout(
     }
     i = i + 1
   }
-  let used_caller_regs : Array[(Int32, Int32)] = Array::new(
+  let used_caller_regs : Array[(Int32, Int32)] = Array(
     capacity=caller_saved_regs.length(),
   )
   i = 0
@@ -6255,8 +6253,8 @@ fn gen_atomic_builtin_call(
   }
   let mut atom_type : @ast.CType? = None
   let mut atom_size = 0
-  let call_args : Array[@ast.Expr] = Array::new(capacity=arg_spec_len)
-  let call_arg_tys : Array[@ast.CType] = Array::new(capacity=arg_spec_len)
+  let call_args : Array[@ast.Expr] = Array(capacity=arg_spec_len)
+  let call_arg_tys : Array[@ast.CType] = Array(capacity=arg_spec_len)
   let mut save_arg : @ast.Expr? = None
   let mut i = 0
   while i < arg_spec_len && i < args.length() {
@@ -6798,7 +6796,7 @@ fn gen_call_expr_impl(
   if !is_varargs && args.length() == param_tys.length() {
     arg_tys = param_tys
   } else {
-    let built : Array[@ast.CType] = Array::new(capacity=args.length())
+    let built : Array[@ast.CType] = Array(capacity=args.length())
     let mut i = 0
     while i < args.length() {
       let param_ty = if i < param_tys.length() {
@@ -14476,7 +14474,7 @@ fn compute_frame_plan(
 ) -> FramePlan {
   let alloc = new_local_alloc(sem, func.return_type, func.name, static_locals)
   cg_push_scope(alloc)
-  let param_tys : Array[@ast.CType] = Array::new(capacity=func.params.length())
+  let param_tys : Array[@ast.CType] = Array(capacity=func.params.length())
   for p in func.params {
     param_tys.push(adjust_param_type_for_local(p.ty))
   }
@@ -14915,7 +14913,7 @@ priv struct CstringPool {
 
 ///|
 fn new_cstring_pool(capacity : Int32) -> CstringPool {
-  { order: Array::new(capacity~), syms: fast_map_new(capacity~), }
+  { order: Array(capacity~), syms: fast_map_new(capacity~), }
 }
 
 ///|
@@ -15670,7 +15668,7 @@ fn fill_global_initializer_bytes(
                       ty=lit_ty,
                       init=lit_init,
                       node_id~,
-                      loc=lit_loc
+                      loc=lit_loc,
                     ),
                     ..
                   ) =>
@@ -16636,7 +16634,7 @@ fn build_string_section(
     size_hint = (size_hint + 3) & -4
   }
   let offsets : FastMap[String, Int32] = fast_map_new(capacity=entries.length())
-  let buf = @buffer.new(size_hint~)
+  let buf = Buffer(capacity=size_hint)
   for entry in entries {
     let off = buf.length()
     offsets.set(entry.value, off)
@@ -16648,7 +16646,7 @@ fn build_string_section(
   }
   let size_bytes = buf.length()
   let bytes = buf.view()
-  let words : Array[UInt32] = Array::new(capacity=(size_bytes + 3) / 4)
+  let words : Array[UInt32] = Array(capacity=(size_bytes + 3) / 4)
   let mut pos = 0
   while pos + 3 < size_bytes {
     let b0 = bytes[pos].to_uint()
@@ -16686,13 +16684,13 @@ pub fn codegen_arm64_object_bytes_with_sem(
   let decl_count = unit.decls.length()
   let mut func_count = 0
   let mut main_found = false
-  let func_defs : Array[@ast.FuncDef] = Array::new(capacity=decl_count)
+  let func_defs : Array[@ast.FuncDef] = Array(capacity=decl_count)
   let ctor_funcs : Array[String] = []
   let dtor_funcs : Array[String] = []
   let ctor_attr_by_name : FastMap[String, Bool] = fast_map_new()
   let dtor_attr_by_name : FastMap[String, Bool] = fast_map_new()
-  let var_decls : Array[@ast.VarDecl] = Array::new(capacity=decl_count)
-  let external_symbols : Array[(String, Bool)] = Array::new(capacity=decl_count)
+  let var_decls : Array[@ast.VarDecl] = Array(capacity=decl_count)
+  let external_symbols : Array[(String, Bool)] = Array(capacity=decl_count)
   for decl in unit.decls {
     match decl {
       FuncDef(func) => {
@@ -16738,7 +16736,7 @@ pub fn codegen_arm64_object_bytes_with_sem(
   }
   let static_locals_by_func : FastMap[String, FastMap[Int32, StaticLocalInfo]] = fast_map_new()
   let static_local_init_maps : FastMap[String, FastMap[Int32, StaticLocalInfo]] = fast_map_new()
-  let static_local_decls : Array[@ast.VarDecl] = Array::new(capacity=decl_count)
+  let static_local_decls : Array[@ast.VarDecl] = Array(capacity=decl_count)
   for func in func_defs {
     let func_id = func.id
     let has_static_locals = if func_id > 0 {
@@ -16994,10 +16992,10 @@ pub fn codegen_arm64_object_bytes_with_sem(
       data_align = entry.align
     }
   }
-  let cstring_entries : Array[StringEntry] = Array::new(
+  let cstring_entries : Array[StringEntry] = Array(
     capacity=cstring_pool.order.length(),
   )
-  let rodata_entries : Array[StringEntry] = Array::new(
+  let rodata_entries : Array[StringEntry] = Array(
     capacity=cstring_pool.order.length(),
   )
   let mut i = 0
@@ -17062,7 +17060,7 @@ pub fn codegen_arm64_object_bytes_with_sem(
       _ => ()
     }
   }
-  let ordered_names : Array[String] = Array::new(capacity=syms.names.length())
+  let ordered_names : Array[String] = Array(capacity=syms.names.length())
   let mut i = 0
   while i < syms.names.length() {
     let name = syms.names[i]
@@ -17091,7 +17089,7 @@ pub fn codegen_arm64_object_bytes_with_sem(
     }
     i = i + 1
   }
-  let symbols : Array[ObjSymbol] = Array::new(capacity=ordered_names.length())
+  let symbols : Array[ObjSymbol] = Array(capacity=ordered_names.length())
   i = 0
   while i < ordered_names.length() {
     let name = ordered_names[i]

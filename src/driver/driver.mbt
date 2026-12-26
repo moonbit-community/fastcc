@@ -215,7 +215,7 @@ fn write_shell_quoted_arg(buf : @buffer.Buffer, arg : String) -> Unit {
 
 ///|
 fn build_shell_command_bytes(args : Array[String]) -> Bytes {
-  let buf = @buffer.new(size_hint=args.length() * 16)
+  let buf = Buffer(capacity=args.length() * 16)
   let mut i = 0
   while i < args.length() {
     if i > 0 {
@@ -235,7 +235,7 @@ fn run_shell_command(args : Array[String]) -> Int32 {
 
 ///|
 fn temp_dir() -> String {
-  match @sys.get_env_var("TMPDIR") {
+  match @env.get_env_var("TMPDIR") {
     Some(v) => v
     None => "/tmp"
   }

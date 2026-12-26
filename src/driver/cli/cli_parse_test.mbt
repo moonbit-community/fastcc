@@ -123,6 +123,21 @@ test "cli parse link mode output with multiple inputs" {
 }
 
 ///|
+test "cli parse link-only inputs without c sources" {
+  let cfg = must_run([
+    "fastcc.mbt", "-o", "app.exe", "-L/usr/lib", "-g", "main.o", "libfoo.a", "-w",
+  ])
+  assert_true(!cfg.compile_only)
+  assert_true(!cfg.run)
+  assert_eq(cfg.output, Some("app.exe"))
+  assert_eq(cfg.inputs, [])
+  assert_eq(cfg.link_inputs, ["main.o", "libfoo.a"])
+  assert_eq(cfg.link_paths, ["/usr/lib"])
+  expect_cli_error(["fastcc.mbt"])
+  expect_cli_error(["fastcc.mbt", "-c", "main.o"])
+}
+
+///|
 test "cli parse error branches" {
   expect_cli_error(["fastcc.mbt", "@missing.args"])
   expect_cli_error(["fastcc.mbt", "-o"])

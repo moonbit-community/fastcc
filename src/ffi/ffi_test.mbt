@@ -15,8 +15,8 @@
 
 ///|
 fn cstring_bytes(s : String) -> Bytes {
-  let buf = @buffer.new(size_hint=s.length() + 1)
-  buf.write_bytes(@encoding/utf8.encode(s))
+  let buf = Buffer(capacity=s.length() + 1)
+  buf.write_bytesview(@encoding/utf8.encode(s))
   buf.write_byte((0 : Byte))
   buf.to_bytes()
 }

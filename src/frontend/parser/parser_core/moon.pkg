@@ -5,12 +5,10 @@ import {
   "hackwaly/fastcc/support/diag",
   "hackwaly/fastcc/support/source",
   "hackwaly/fastcc/support/util",
-  "moonbitlang/core/buffer",
   "moonbitlang/core/string",
 }
 
 import {
-  "hackwaly/fastcc/host",
   "hackwaly/fastcc/host/default_host",
 } for "test"
 

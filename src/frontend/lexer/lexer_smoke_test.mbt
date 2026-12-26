@@ -44,7 +44,7 @@ test "lexer wrapper helpers" {
   assert_true(@lexer.is_ident_continue(48))
   assert_true(@lexer.is_ws_no_newline(9))
   let view = @lexer.slice_to_view("hello", 1, 4)
-  assert_eq(view.to_string(), "ell")
+  assert_eq(view.to_owned(), "ell")
   let tok = @lexer.make_token(Plus, @source.dummy_loc(0), true)
   assert_eq(tok.kind, Plus)
   assert_true(tok.line_start)

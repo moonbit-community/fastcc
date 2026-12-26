@@ -15,7 +15,6 @@ import {
 } for "test"
 
 import {
-  "moonbitlang/core/json",
   "hackwaly/fastcc/host/default_host",
   "moonbitlang/x/fs",
 } for "wbtest"

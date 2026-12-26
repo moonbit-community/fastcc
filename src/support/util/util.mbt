@@ -20,7 +20,7 @@ pub type FastMap[K, V] = @fast_map.FastMap[K, V]
 pub let char_is_unsigned : Bool = @target_config.char_is_unsigned
 
 ///|
-pub fn[K, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
+pub fn[K : Hash + Eq, V] fast_map_new(capacity? : Int32) -> FastMap[K, V] {
   match capacity {
     None => @fast_map.fast_map_new()
     Some(value) => @fast_map.fast_map_new(capacity=value)

@@ -14,12 +14,13 @@
 // License along with this library.  If not, see <https://www.gnu.org/licenses/>.
 
 ///|
+#derive(Eq, ToJson, Debug)
 pub(all) struct SrcLoc {
   file_id : Int32
   line : Int32
   col : Int32
   offset : Int32
-} derive(Show, Eq, ToJson, Debug)
+}
 
 ///|
 pub(all) struct SourceFile {

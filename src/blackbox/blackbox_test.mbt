@@ -13,7 +13,7 @@ fn read_string(path : String) -> String raise {
 
 ///|
 fn shell_quote(arg : String) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder::StringBuilder()
   sb.write_char('\'')
   for c in arg {
     if c == '\'' {
@@ -28,7 +28,7 @@ fn shell_quote(arg : String) -> String {
 
 ///|
 fn join_shell_args(args : Array[String]) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder::StringBuilder()
   let len = args.length()
   let mut i = 0
   while i < len {
@@ -44,8 +44,8 @@ fn join_shell_args(args : Array[String]) -> String {
 ///|
 fn command_bytes(cmd : String) -> Bytes {
   let bytes = @encoding/utf8.encode(cmd)
-  let buf = @buffer.new(size_hint=bytes.length() + 1)
-  buf.write_bytes(bytes)
+  let buf = Buffer(capacity=bytes.length() + 1)
+  buf.write_bytesview(bytes)
   buf.write_byte((0 : Byte))
   buf.to_bytes()
 }

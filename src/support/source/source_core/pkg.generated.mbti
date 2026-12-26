@@ -1,8 +1,9 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hackwaly/fastcc/support/source/source_core"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -25,12 +26,13 @@ pub(all) struct SourceMap {
   files : Array[SourceFile]
 }
 
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SrcLoc {
   file_id : Int32
   line : Int32
   col : Int32
   offset : Int32
-} derive(Eq, Show, ToJson, @debug.Debug)
+}
 
 // Type aliases
 
