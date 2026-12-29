@@ -1,0 +1,496 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+fn env_or(name : String, default : String) -> String {
+  match @env.get_env_var(name) {
+    Some(value) if value != "" => value
+    _ => default
+  }
+}
+
+///|
+async fn is_regular_file(path : String) -> Bool {
+  if !@fs.exists(path) {
+    return false
+  }
+  try @fs.kind(path) == Regular catch {
+    _ => false
+  }
+}
+
+///|
+async fn is_dir(path : String) -> Bool {
+  if !@fs.exists(path) {
+    return false
+  }
+  try @fs.kind(path) == Directory catch {
+    _ => false
+  }
+}
+
+///|
+async fn is_executable_file(path : String) -> Bool {
+  if !is_regular_file(path) {
+    return false
+  }
+  @fs.can_execute(path) catch {
+    _ => false
+  }
+}
+
+///|
+async fn command_exists(cmd : String) -> Bool {
+  if cmd.contains("/") {
+    return is_executable_file(cmd)
+  }
+  let path_env = match @env.get_env_var("PATH") {
+    Some(v) => v
+    None => ""
+  }
+  for dir in path_env.split(":") {
+    if dir == "" {
+      continue
+    }
+    let candidate = @path.Path(dir.to_owned()).join(@path.Path(cmd)).to_string()
+    if is_executable_file(candidate) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+async fn resolve_root_dir() -> String {
+  let cwd = match @env.current_dir() {
+    Some(dir) => @fs.realpath(dir)
+    None => @fs.realpath(".")
+  }
+  let mut cur = @path.Path(cwd)
+  while true {
+    let dir = cur.to_string()
+    let has_mod = @fs.exists(cur.join(@path.Path("moon.mod")).to_string())
+    let has_src = @fs.exists(cur.join(@path.Path("src")).to_string())
+    let has_scripts = @fs.exists(cur.join(@path.Path("scripts")).to_string())
+    if has_mod && has_src && has_scripts {
+      return dir
+    }
+    let parent = cur.dirname()
+    if parent == cur {
+      return cwd
+    }
+    cur = parent
+  } nobreak {
+    cwd
+  }
+}
+
+///|
+fn stem_c(path : String) -> String {
+  let base = @path.Path(path).basename().to_owned()
+  if base.has_suffix(".c") {
+    base[0:base.length() - 2].to_owned()
+  } else {
+    base
+  }
+}
+
+///|
+async fn print_head_lines(path : String, max_lines : Int32) -> Unit {
+  try {
+    let lines = @fs.read_lines(path)
+    let limit = if lines.length() < max_lines {
+      lines.length()
+    } else {
+      max_lines
+    }
+    for i in 0..<limit {
+      println(lines[i])
+    }
+  } catch {
+    _ => ()
+  }
+}
+
+///|
+async fn apply_tinycc_patch(
+  root_dir : String,
+  tmp_dir : String,
+  patch_path : String,
+) -> String? {
+  if !is_regular_file(patch_path) {
+    return None
+  }
+  let tinycc_dir = root_dir + "/refs/tinycc"
+  let check_res = @process.run(
+    "git",
+    ["-C", tinycc_dir, "apply", "--check", patch_path],
+    stdout=Discard,
+    stderr=Discard,
+  )
+  if check_res.exit_code == 0 {
+    let backup = tmp_dir + "/arm64-asm.c.bak"
+    let orig = @fs.read_binary(tinycc_dir + "/arm64-asm.c")
+    @fs.write_binary(backup, orig, create_mode=CreateOrTruncate)
+    let apply_res = @process.run("git", ["-C", tinycc_dir, "apply", patch_path])
+    if apply_res.exit_code != 0 {
+      @env.exit(apply_res.exit_code)
+    }
+    return Some(backup)
+  }
+  let rev_check = @process.run(
+    "git",
+    ["-C", tinycc_dir, "apply", "--reverse", "--check", patch_path],
+    stdout=Discard,
+    stderr=Discard,
+  )
+  if rev_check.exit_code != 0 {
+    println("warning: unable to apply tinycc arm64 asm patch")
+  }
+  None
+}
+
+///|
+async fn cleanup_tinycc_patch(root_dir : String, backup : String?) -> Unit {
+  match backup {
+    Some(backup_path) if is_regular_file(backup_path) =>
+      @fs.rename(
+        backup_path,
+        root_dir + "/refs/tinycc/arm64-asm.c",
+        replace=true,
+      )
+    _ => ()
+  }
+}
+
+///|
+async fn list_c_files(dir : String) -> Array[String] {
+  let result : Array[String] = []
+  if !is_dir(dir) {
+    return result
+  }
+  for name in @fs.readdir(dir, sort=true) {
+    if name.has_suffix(".c") {
+      let full = dir + "/" + name
+      if is_regular_file(full) {
+        result.push(full)
+      }
+    }
+  }
+  result
+}
+
+///|
+fn print_usage() -> Unit {
+  let usage =
+    #|Usage:
+    #|  moon run --target native scripts/run_mbtcc_ctest2.mbtx
+    #|
+    #|Env vars:
+    #|  FILTER=regex     Run only tests whose filename matches regex.
+    #|  MODE=strict|allow-fail
+    #|  SELFHOST=1       Build refs/tinycc with fastcc.mbt and run tests via tcc_selfhost.
+    #|  TINYCC_BIN=path  Bootstrap compiler path (used to build tcc_selfhost in SELFHOST mode).
+    #|  SELFHOST_BIN=path  Override tcc_selfhost path.
+    #|
+    #|This runs mbtcc's second C test suite (refs/mbtcc/ctest2/*.c) against fastcc.mbt:
+    #|  - expected output: gcc
+    #|  - actual output: fastcc.mbt (-c -> .o) + clang link -> run
+  println(usage)
+}
+
+///|
+fn main {
+  let args = @env.args()
+  if args.length() > 1 && (args[1] == "-h" || args[1] == "--help") {
+    print_usage()
+    return
+  }
+
+  let root_dir = resolve_root_dir()
+  let ctest_dir = root_dir + "/refs/mbtcc/ctest2"
+  let tmp_dir = root_dir + "/target/mbtcc-ctest2"
+  let extra_hdr = root_dir + "/tests/mbtcc/extra.h"
+  let patch_dir = root_dir + "/tests/mbtcc/ctest2_patches"
+  let bootstrap_tinycc_bin = env_or(
+    "TINYCC_BIN",
+    root_dir + "/_build/native/release/build/fastcc.exe",
+  )
+  let tinycc_build_target = env_or("TINYCC_BUILD_TARGET", root_dir + "/src")
+  let selfhost = env_or("SELFHOST", "0")
+  let selfhost_bin = env_or(
+    "SELFHOST_BIN",
+    root_dir + "/target/selfhost/tcc_selfhost",
+  )
+  let selfhost_obj = env_or(
+    "SELFHOST_OBJ",
+    root_dir + "/target/selfhost/tcc_all.o",
+  )
+  let tinycc_arm64_asm_patch = root_dir +
+    "/patches/refs-tinycc/arm64-asm-hints.patch"
+  let filter = env_or("FILTER", "")
+  let mode = env_or("MODE", "strict")
+
+  if !command_exists("moon") {
+    println("error: moon not found")
+    @env.exit(1)
+  }
+  if !command_exists("gcc") {
+    println("error: gcc not found")
+    @env.exit(1)
+  }
+  if !command_exists("clang") {
+    println("error: clang not found")
+    @env.exit(1)
+  }
+  if !is_regular_file(extra_hdr) {
+    println("error: missing " + extra_hdr)
+    @env.exit(1)
+  }
+
+  println("Building tinycc executable (" + bootstrap_tinycc_bin + ")")
+  let build_res = @process.run(
+    "moon",
+    ["build", "--release", "--target", "native", tinycc_build_target],
+    cwd=root_dir,
+  )
+  if build_res.exit_code != 0 {
+    @env.exit(build_res.exit_code)
+  }
+  if !is_executable_file(bootstrap_tinycc_bin) {
+    println("error: tinycc executable missing at " + bootstrap_tinycc_bin)
+    @env.exit(1)
+  }
+
+  @fs.remove(tmp_dir, recursive=true, allow_missing=true)
+  @fs.mkdir(tmp_dir, recursive=true, allow_existing=true)
+
+  let use_selfhost = selfhost == "1" || selfhost == "true"
+  let mut test_tinycc_bin = bootstrap_tinycc_bin
+
+  if use_selfhost {
+    println("Building selfhost tinycc (" + selfhost_bin + ")")
+    @fs.mkdir(
+      @path.Path(selfhost_bin).dirname().to_string(),
+      recursive=true,
+      allow_existing=true,
+    )
+    @fs.mkdir(
+      @path.Path(selfhost_obj).dirname().to_string(),
+      recursive=true,
+      allow_existing=true,
+    )
+    let backup = apply_tinycc_patch(root_dir, tmp_dir, tinycc_arm64_asm_patch)
+    let build_log = tmp_dir + "/selfhost_build.log"
+    let obj_res = @process.run(
+      bootstrap_tinycc_bin,
+      [
+        "-I",
+        root_dir + "/compat/include",
+        "-I",
+        root_dir + "/refs/tinycc",
+        "-I",
+        root_dir + "/refs/tinycc/include",
+        "-c",
+        root_dir + "/refs/tinycc/tcc.c",
+        "-o",
+        selfhost_obj,
+      ],
+      stdout=ToFile(build_log),
+      stderr=DuplicateStdout,
+    )
+    if obj_res.exit_code != 0 {
+      println("error: failed to build refs/tinycc object")
+      print_head_lines(build_log, 160)
+      cleanup_tinycc_patch(root_dir, backup)
+      @env.exit(1)
+    }
+    let link_log = tmp_dir + "/selfhost_link.log"
+    let link_res = @process.run(
+      "clang",
+      [selfhost_obj, "-o", selfhost_bin, "-lm"],
+      stdout=ToFile(link_log),
+      stderr=DuplicateStdout,
+    )
+    if link_res.exit_code != 0 {
+      println("error: failed to link refs/tinycc binary")
+      print_head_lines(link_log, 160)
+      cleanup_tinycc_patch(root_dir, backup)
+      @env.exit(1)
+    }
+    cleanup_tinycc_patch(root_dir, backup)
+    if !is_executable_file(selfhost_bin) {
+      println("error: selfhost tinycc missing at " + selfhost_bin)
+      @env.exit(1)
+    }
+    test_tinycc_bin = selfhost_bin
+  }
+
+  let tests = list_c_files(ctest_dir)
+  let seen_basenames : Map[String, Bool] = Map([])
+  for f in tests {
+    seen_basenames[@path.Path(f).basename().to_owned()] = true
+  }
+  for patch in list_c_files(patch_dir) {
+    let base = @path.Path(patch).basename().to_owned()
+    if !seen_basenames.contains(base) {
+      tests.push(patch)
+      seen_basenames[base] = true
+    }
+  }
+  tests.sort()
+
+  let selected : Array[String] = if filter != "" {
+    let regex = @string.Regex(filter)
+    let matched : Array[String] = []
+    for path in tests {
+      if regex.execute(path) is Some(_) {
+        matched.push(path)
+      }
+    }
+    matched
+  } else {
+    tests
+  }
+
+  if selected.is_empty() {
+    println("error: no tests selected")
+    @env.exit(1)
+  }
+
+  let mut fail = 0
+  let mut total = 0
+
+  println("Running mbtcc ctest2 (count=" + selected.length().to_string() + ")")
+  for c_file in selected {
+    let base = stem_c(c_file)
+    total += 1
+    println("-------------------------------------------")
+    println("Testing " + base + ".c")
+
+    let mut source_c = c_file
+    let patch_c = patch_dir + "/" + base + ".c"
+    if is_regular_file(patch_c) {
+      println("PATCHED: using " + patch_c)
+      source_c = patch_c
+    }
+
+    let wrap_c = tmp_dir + "/" + base + ".wrap.c"
+    @fs.write_text(
+      wrap_c,
+      "#include \"" + extra_hdr + "\"\n#include \"" + source_c + "\"\n",
+      create_mode=CreateOrTruncate,
+    )
+
+    let gcc_out = tmp_dir + "/" + base + ".gcc.out"
+    let gcc_log = tmp_dir + "/" + base + ".gcc.log"
+    let gcc_res = @process.run(
+      "gcc",
+      ["-I", ctest_dir, wrap_c, "-lm", "-o", gcc_out],
+      stdout=ToFile(gcc_log),
+      stderr=DuplicateStdout,
+    )
+    if gcc_res.exit_code != 0 {
+      println("FAILED: gcc compilation failed")
+      print_head_lines(gcc_log, 120)
+      fail += 1
+      continue
+    }
+
+    let expected_file = tmp_dir + "/" + base + ".expected.txt"
+    let gcc_run = @process.run(gcc_out, [], stdout=ToFile(expected_file))
+    if gcc_run.exit_code != 0 {
+      println("FAILED: gcc run failed")
+      fail += 1
+      continue
+    }
+
+    let obj_file = tmp_dir + "/" + base + ".o"
+    let tinycc_out = tmp_dir + "/" + base + ".tinycc.out"
+    let actual_file = tmp_dir + "/" + base + ".actual.txt"
+    let tinycc_log = tmp_dir + "/" + base + ".tinycc.log"
+    @fs.remove(obj_file, allow_missing=true)
+    @fs.remove(tinycc_out, allow_missing=true)
+    @fs.remove(actual_file, allow_missing=true)
+
+    if use_selfhost {
+      let sh_res = @process.run(
+        test_tinycc_bin,
+        [
+          "-B",
+          root_dir + "/refs/tinycc",
+          "-I",
+          root_dir + "/compat/include",
+          "-I",
+          ctest_dir,
+          "-run",
+          wrap_c,
+          "-lm",
+        ],
+        stdout=ToFile(actual_file),
+        stderr=ToFile(tinycc_log),
+      )
+      if sh_res.exit_code != 0 {
+        println("FAILED: selfhost tinycc run failed")
+        print_head_lines(tinycc_log, 120)
+        fail += 1
+        continue
+      }
+    } else {
+      let comp_res = @process.run(
+        test_tinycc_bin,
+        ["-I", ctest_dir, "-c", "-o", obj_file, wrap_c],
+        stdout=ToFile(tinycc_log),
+        stderr=DuplicateStdout,
+      )
+      if comp_res.exit_code != 0 {
+        println("FAILED: tinycc compilation failed")
+        print_head_lines(tinycc_log, 120)
+        fail += 1
+        continue
+      }
+      let link_res = @process.run(
+        "clang",
+        ["-w", obj_file, "-lm", "-o", tinycc_out],
+        stderr=Discard,
+      )
+      if link_res.exit_code != 0 {
+        println("FAILED: clang link failed")
+        fail += 1
+        continue
+      }
+      let run_res = @process.run(tinycc_out, [], stdout=ToFile(actual_file))
+      if run_res.exit_code != 0 {
+        println("FAILED: fastcc.mbt run failed")
+        fail += 1
+        continue
+      }
+    }
+
+    let expected_bytes = @fs.read_binary(expected_file)
+    let actual_bytes = @fs.read_binary(actual_file)
+    if expected_bytes == actual_bytes {
+      println("PASSED")
+    } else {
+      println("FAILED: output mismatch")
+      println("Expected:")
+      print_head_lines(expected_file, 120)
+      println("Got:")
+      print_head_lines(actual_file, 120)
+      fail += 1
+    }
+  }
+
+  println("-------------------------------------------")
+  println("Summary: total=" + total.to_string() + " failed=" + fail.to_string())
+  if fail != 0 && mode != "allow-fail" {
+    @env.exit(1)
+  }
+}

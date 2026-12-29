@@ -114,7 +114,7 @@ To avoid cycles and keep the pipeline clean, enforce this dependency ordering:
 
 8. **Update tests**
    - Relocate `*_wbtest.mbt` and adjust `test-import` / `wbtest-import`.
-   - Preserve `scripts/run_mbtcc_ctest.sh` pipeline.
+   - Preserve `scripts/run_mbtcc_ctest.mbtx` pipeline.
 
 ## Risks and mitigations
 
@@ -124,7 +124,7 @@ To avoid cycles and keep the pipeline clean, enforce this dependency ordering:
 - **Risk: API churn** due to hidden functions. Mitigate by keeping function
   signatures stable and splitting files only after the package boundary is
   proven.
-- **Risk: build/test drift**. Mitigate by keeping `scripts/run_mbtcc_ctest.sh`
+- **Risk: build/test drift**. Mitigate by keeping `scripts/run_mbtcc_ctest.mbtx`
   in the pipeline and running quickjs tests after each migration step.
 
 ## Optional future refinements

@@ -57,10 +57,10 @@ jobs:
           QUICKJS: "1"
           QUICKJS_TESTS: "1"
           QUICKJS_TEST_LIST: "tests/test_closure.js tests/test_language.js tests/test_builtin.js tests/test_loop.js tests/test_bigint.js tests/test_cyclic_import.js tests/test_std.js"
-        run: scripts/run_mbtcc_ctest.sh
+        run: moon run --target native scripts/run_mbtcc_ctest.mbtx
       - name: Run sqlite tests
         env:
           SQLITE_PATCH: ${{ github.workspace }}/patches/refs-sqlite/sqlite-test-harness.patch
           SQLITE_TEST_LIST: "test/veryquick.test"
           QUICKTEST_OMIT: "^busy2\\.test$,^syscall\\.test$,^walsetlk\\.test$"
-        run: scripts/run_sqlite_tests.sh
+        run: moon run --target native scripts/run_sqlite_tests.mbtx
