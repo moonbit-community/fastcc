@@ -33,7 +33,7 @@ struct CliOptions {
 }
 
 ///|
-async fn main {
+fn main {
   let args = @env.args()
 
   let cli_options = CliOptions::{ dir_path: "", output_file: "", }
