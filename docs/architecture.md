@@ -130,7 +130,7 @@ Top-level:
 ## Tests and integration
 
 - White-box tests live beside the code (`*_wbtest.mbt`).
-- `scripts/run_mbtcc_ctest.sh` runs C test suites and the quickjs compile +
+- `scripts/run_mbtcc_ctest.mbtx` runs C test suites and the quickjs compile +
   JS smoke tests. It is part of the expected pipeline.
 - Benchmarks are documented in `README.md`.
 
@@ -148,4 +148,4 @@ Top-level:
 - The rewrite tracks refs/tinycc structure closely, so refactoring must avoid
   semantic drift and keep codegen behavior identical.
 - The build/test pipeline expects quickjs compilation and JS tests to run
-  (see `scripts/run_mbtcc_ctest.sh`).
+  (see `scripts/run_mbtcc_ctest.mbtx`).

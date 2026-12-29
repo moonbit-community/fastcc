@@ -1,4 +1,5 @@
 /target
 /_build/*
+/scripts/_build/
 /.mooncakes/
 /.beads/

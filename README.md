@@ -2,7 +2,7 @@
 
 ## Benchmarks
 
-### refs/vc/v.c (bench_tinycc_compile.sh DATASET=vc)
+### refs/vc/v.c (bench_tinycc_compile.mbtx DATASET=vc)
 
 File: `refs/vc/v.c` (138152 LOC)
 
@@ -11,7 +11,7 @@ Environment: macOS arm64, fastcc from this repo built in release mode.
 Command:
 
 ```
-DATASET=vc APPLY_VC_PATCH=1 DETAIL=1 REPEAT=3 WARMUP=1 scripts/bench_tinycc_compile.sh
+DATASET=vc APPLY_VC_PATCH=1 DETAIL=1 REPEAT=3 WARMUP=1 moon run --target native scripts/bench_tinycc_compile.mbtx
 ```
 
 Results (3 runs):

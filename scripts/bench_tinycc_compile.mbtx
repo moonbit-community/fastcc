@@ -1,0 +1,750 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+struct SourceItem {
+  group : String
+  path : String
+  includes : Array[String]
+}
+
+///|
+struct PhaseTimings {
+  mut parse_us : Int64
+  mut sem_us : Int64
+  mut codegen_us : Int64
+  mut total_us : Int64
+}
+
+///|
+struct Baseline {
+  mbt_total_s : Double?
+  ratio_mbt_ref : Double?
+  phase_total_ms : Double?
+}
+
+///|
+fn env_or(name : String, default : String) -> String {
+  match @env.get_env_var(name) {
+    Some(value) if value != "" => value
+    _ => default
+  }
+}
+
+///|
+fn is_truthy(val : String) -> Bool {
+  let lower = val.to_lower()
+  lower == "1" || lower == "true" || lower == "yes"
+}
+
+///|
+fn split_ws(text : String) -> Array[String] {
+  let parts : Array[String] = []
+  let buf = StringBuilder()
+  for ch in text {
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      let token = buf.to_string()
+      if token != "" {
+        parts.push(token)
+        buf.reset()
+      }
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  let last = buf.to_string()
+  if last != "" {
+    parts.push(last)
+  }
+  parts
+}
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write(msg + "\n")
+}
+
+///|
+async fn is_regular_file(path : String) -> Bool {
+  if !@fs.exists(path) {
+    return false
+  }
+  try @fs.kind(path) == Regular catch {
+    _ => false
+  }
+}
+
+///|
+async fn is_dir(path : String) -> Bool {
+  if !@fs.exists(path) {
+    return false
+  }
+  try @fs.kind(path) == Directory catch {
+    _ => false
+  }
+}
+
+///|
+async fn is_executable_file(path : String) -> Bool {
+  if !is_regular_file(path) {
+    return false
+  }
+  @fs.can_execute(path) catch {
+    _ => false
+  }
+}
+
+///|
+async fn command_exists(cmd : String) -> Bool {
+  if cmd.contains("/") {
+    return is_executable_file(cmd)
+  }
+  let path_env = match @env.get_env_var("PATH") {
+    Some(v) => v
+    None => ""
+  }
+  for dir in path_env.split(":") {
+    if dir == "" {
+      continue
+    }
+    let candidate = @path.Path(dir.to_owned()).join(@path.Path(cmd)).to_string()
+    if is_executable_file(candidate) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+async fn resolve_root_dir() -> String {
+  let cwd = match @env.current_dir() {
+    Some(dir) => @fs.realpath(dir)
+    None => @fs.realpath(".")
+  }
+  let mut cur = @path.Path(cwd)
+  while true {
+    let dir = cur.to_string()
+    let has_mod = @fs.exists(cur.join(@path.Path("moon.mod")).to_string())
+    let has_src = @fs.exists(cur.join(@path.Path("src")).to_string())
+    let has_scripts = @fs.exists(cur.join(@path.Path("scripts")).to_string())
+    if has_mod && has_src && has_scripts {
+      return dir
+    }
+    let parent = cur.dirname()
+    if parent == cur {
+      return cwd
+    }
+    cur = parent
+  } nobreak {
+    cwd
+  }
+}
+
+///|
+fn format_fixed(value : Double, decimals : Int32) -> String {
+  if value.is_nan() {
+    return "nan"
+  }
+  if value.is_inf() {
+    return if value < 0.0 { "-inf" } else { "inf" }
+  }
+  let neg = value < 0.0
+  let abs_val = if neg { -value } else { value }
+  let mut scale = 1L
+  for _ in 0..<decimals {
+    scale *= 10L
+  }
+  let scaled = (abs_val * scale.to_double() + 0.5).to_int64()
+  let int_part = scaled / scale
+  let frac_part = scaled % scale
+  let prefix = if neg && scaled != 0L { "-" } else { "" }
+  if decimals <= 0 {
+    return prefix + int_part.to_string()
+  }
+  let frac_str = frac_part.to_string()
+  let pad = StringBuilder()
+  for _ in frac_str.length()..<decimals {
+    pad.write_char('0')
+  }
+  prefix + int_part.to_string() + "." + pad.to_string() + frac_str
+}
+
+///|
+fn fmt_unit(value : Double, unit : String) -> String {
+  match unit {
+    "s" => format_fixed(value, 3) + "s"
+    "x" => format_fixed(value, 2) + "x"
+    "ms" => format_fixed(value, 3) + "ms"
+    _ => format_fixed(value, 3) + unit
+  }
+}
+
+///|
+fn first_snippet(text : String, max_len : Int32) -> String {
+  if text.length() <= max_len {
+    text
+  } else {
+    text[0:max_len].to_owned()
+  }
+}
+
+///|
+fn include_args(
+  paths : Array[String],
+  compat_include : String,
+  skip_compat : Bool,
+) -> Array[String] {
+  let args : Array[String] = []
+  for p in paths {
+    if skip_compat && p == compat_include {
+      continue
+    }
+    args.push("-I")
+    args.push(p)
+  }
+  args
+}
+
+///|
+async fn apply_vc_patch_if_needed(
+  apply_vc_patch : Bool,
+  vc_file : String,
+  vc_patch : String,
+  out_dir : String,
+) -> String {
+  if !apply_vc_patch {
+    return vc_file
+  }
+  if !@fs.exists(vc_patch) {
+    eprintln("error: vc patch missing at " + vc_patch)
+    @env.exit(1)
+  }
+  if !command_exists("patch") {
+    eprintln("error: patch command not found")
+    @env.exit(1)
+  }
+  let vc_dir = out_dir + "/vc_src"
+  @fs.mkdir(vc_dir, recursive=true, allow_existing=true)
+  let patched = vc_dir + "/v.c"
+  let content = @fs.read_binary(vc_file)
+  @fs.write_binary(patched, content, create_mode=CreateOrTruncate)
+  let proc = @process.run(
+    "patch",
+    ["-p1", "-i", vc_patch],
+    cwd=vc_dir,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  if proc.exit_code != 0 {
+    eprintln("error: failed to apply vc patch")
+    eprintln(first_snippet(proc.stderr_text(), 400))
+    @env.exit(1)
+  }
+  patched
+}
+
+///|
+fn get_us(parts : Map[String, String], key : String) -> Int64 {
+  match parts.get(key + "_us") {
+    Some(v) => @string.parse_int64(v) catch { _ => 0L }
+    None =>
+      match parts.get(key + "_ms") {
+        Some(v) =>
+          try @string.parse_int64(v) * 1000L catch {
+            _ => 0L
+          }
+        None => 0L
+      }
+  }
+}
+
+///|
+async fn run_compile(
+  label : String,
+  compiler : String,
+  extra_args : Array[String],
+  capture_phases : Bool,
+  sources : Array[SourceItem],
+  out_dir : String,
+  compat_include : String,
+  repeat : Int32,
+  warmup : Bool,
+) -> (Double, PhaseTimings) {
+  let mut total_s = 0.0
+  let phases : PhaseTimings = {
+    parse_us: 0L,
+    sem_us: 0L,
+    codegen_us: 0L,
+    total_us: 0L,
+  }
+  let total_reps = repeat + (if warmup { 1 } else { 0 })
+  for rep in 0..<total_reps {
+    let rep_dir = out_dir + "/" + label + "/rep-" + rep.to_string()
+    @fs.mkdir(rep_dir, recursive=true, allow_existing=true)
+    let start = @bench.monotonic_clock_start()
+    for item in sources {
+      let base = @path.Path(item.path).basename().to_owned()
+      let out_obj = rep_dir + "/" + item.group + "_" + base + ".o"
+      let cmd_args : Array[String] = []
+      cmd_args.append(
+        include_args(item.includes, compat_include, label == "clang"),
+      )
+      cmd_args.append(["-c", item.path, "-o", out_obj])
+      cmd_args.append(extra_args)
+      let proc = if capture_phases {
+        @process.run(compiler, cmd_args, stdout=Collect, stderr=Collect)
+      } else {
+        @process.run(compiler, cmd_args, stdout=Discard, stderr=Collect)
+      }
+      if proc.exit_code != 0 {
+        eprintln("compile failed: " + label + " " + item.path)
+        eprintln(first_snippet(proc.stderr_text(), 400))
+        @env.exit(1)
+      }
+      if capture_phases && !(warmup && rep == 0) {
+        for raw_line in proc.stdout_text().split("\n") {
+          let line = raw_line.trim().to_owned()
+          if !line.has_prefix("bench: file=") {
+            continue
+          }
+          let tokens = split_ws(line)
+          let parts : Map[String, String] = Map([])
+          for i in 1..<tokens.length() {
+            let tok = tokens[i]
+            match tok.find("=") {
+              Some(idx) => {
+                let k = tok[0:idx].to_owned()
+                let v = tok[idx + 1:].to_owned()
+                parts[k] = v
+              }
+              None => ()
+            }
+          }
+          phases.parse_us += get_us(parts, "parse")
+          phases.sem_us += get_us(parts, "sem")
+          phases.codegen_us += get_us(parts, "codegen")
+          phases.total_us += get_us(parts, "total")
+        }
+      }
+    }
+    let elapsed_s = @bench.monotonic_clock_end(start) / 1_000_000.0
+    if warmup && rep == 0 {
+      continue
+    }
+    total_s += elapsed_s
+  }
+  (total_s / repeat.to_double(), phases)
+}
+
+///|
+fn grab_double(pattern : String, block : String) -> Double? raise {
+  let regex = @string.Regex(pattern)
+  match regex.execute(block) {
+    Some(m) =>
+      match m.group(1) {
+        Some(val) => Some(@string.parse_double(val)) catch { _ => None }
+        None => None
+      }
+    None => None
+  }
+}
+
+///|
+async fn load_baseline(path : String, dataset_name : String) -> Baseline? {
+  if path == "" || !is_regular_file(path) {
+    return None
+  }
+  let lines = @fs.read_lines(path)
+  let marker_mbtx = "bench_tinycc_compile.mbtx DATASET=" + dataset_name
+  let marker_sh = "bench_tinycc_compile.sh DATASET=" + dataset_name
+  let mut start : Int32? = None
+  for i in 0..<lines.length() {
+    if lines[i].contains(marker_mbtx) || lines[i].contains(marker_sh) {
+      start = Some(i)
+      break
+    }
+  }
+  let start_idx = match start {
+    Some(idx) => idx
+    None => return None
+  }
+  let mut end_idx = lines.length()
+  for i in (start_idx + 1)..<lines.length() {
+    if lines[i].has_prefix("### ") {
+      end_idx = i
+      break
+    }
+  }
+  let block_buf = StringBuilder()
+  for i in start_idx..<end_idx {
+    if i > start_idx {
+      block_buf.write_char('\n')
+    }
+    block_buf.write_string(lines[i])
+  }
+  let block = block_buf.to_string()
+
+  let mbt_total_s = match
+    grab_double("fastcc\\.mbt total:[[:space:]]*([0-9.]+)s", block) {
+    Some(v) => Some(v)
+    None => grab_double("tinycc\\.mbt total:[[:space:]]*([0-9.]+)s", block)
+  }
+  let ref_total_s = grab_double(
+    "refs/tinycc total:[[:space:]]*([0-9.]+)s", block,
+  )
+  let clang_total_s = grab_double("clang total:[[:space:]]*([0-9.]+)s", block)
+  let ratio_mbt_ref = grab_double(
+    "ratio \\(mbt/ref\\):[[:space:]]*([0-9.]+)x", block,
+  )
+  let ratio_mbt_clang = grab_double(
+    "ratio \\(mbt/clang\\):[[:space:]]*([0-9.]+)x", block,
+  )
+  let ratio_ref_clang = grab_double(
+    "ratio \\(ref/clang\\):[[:space:]]*([0-9.]+)x", block,
+  )
+
+  let mut phase_parse_ms : Double? = None
+  let mut phase_sem_ms : Double? = None
+  let mut phase_codegen_ms : Double? = None
+  let mut phase_total_ms : Double? = None
+  let phase_regex = @string.Regex(
+    "phases avg ms:[[:space:]]*parse=([0-9.]+)[[:space:]]+sem=([0-9.]+)[[:space:]]+codegen=([0-9.]+)[[:space:]]+total=([0-9.]+)",
+  )
+  match phase_regex.execute(block) {
+    Some(m) => {
+      phase_parse_ms = match m.group(1) {
+        Some(v) => Some(@string.parse_double(v)) catch { _ => None }
+        None => None
+      }
+      phase_sem_ms = match m.group(2) {
+        Some(v) => Some(@string.parse_double(v)) catch { _ => None }
+        None => None
+      }
+      phase_codegen_ms = match m.group(3) {
+        Some(v) => Some(@string.parse_double(v)) catch { _ => None }
+        None => None
+      }
+      phase_total_ms = match m.group(4) {
+        Some(v) => Some(@string.parse_double(v)) catch { _ => None }
+        None => None
+      }
+    }
+    None => ()
+  }
+
+  let has_any = mbt_total_s is Some(_) ||
+    ref_total_s is Some(_) ||
+    clang_total_s is Some(_) ||
+    ratio_mbt_ref is Some(_) ||
+    ratio_mbt_clang is Some(_) ||
+    ratio_ref_clang is Some(_) ||
+    phase_parse_ms is Some(_) ||
+    phase_sem_ms is Some(_) ||
+    phase_codegen_ms is Some(_) ||
+    phase_total_ms is Some(_)
+  if !has_any {
+    return None
+  }
+  Some({ mbt_total_s, ratio_mbt_ref, phase_total_ms, })
+}
+
+///|
+fn report_delta(
+  label : String,
+  current : Double,
+  baseline : Double,
+  unit : String,
+  regression_pct : Double,
+) -> Bool {
+  let delta = current - baseline
+  let delta_pct = if baseline != 0.0 { delta / baseline * 100.0 } else { 0.0 }
+  let is_regression = delta_pct > regression_pct
+  let sign = if delta >= 0.0 { "+" } else { "" }
+  let status = if is_regression { "REGRESSION" } else { "ok" }
+  println(
+    "baseline " +
+    label +
+    ": " +
+    fmt_unit(baseline, unit) +
+    " (current " +
+    fmt_unit(current, unit) +
+    ", delta " +
+    sign +
+    fmt_unit(delta, unit) +
+    ", " +
+    sign +
+    format_fixed(delta_pct, 1) +
+    "%) " +
+    status,
+  )
+  is_regression
+}
+
+///|
+fn print_usage() -> Unit {
+  let usage =
+    #|Usage:
+    #|  moon run --target native scripts/bench_tinycc_compile.mbtx
+    #|
+    #|Env vars:
+    #|  DATASET=vc|tinycc|tinycc_mbt_c
+    #|  APPLY_VC_PATCH=0|1    Apply refs/vc_patches/arm64_closure_bytes.patch (default: 1)
+    #|  TINYCC_SOURCES="..."  Space-separated refs/tinycc sources (default: tcc.c)
+    #|  REPEAT=N          Repeat the full compile set N times (default: 1)
+    #|  WARMUP=0|1        Run a warmup compile pass (default: 0)
+    #|  BUILD_MBT=0|1     Build fastcc.mbt before benchmarking (default: 1)
+    #|  DETAIL=0|1        Collect per-phase timings from fastcc.mbt -bench (default: 0)
+    #|  BASELINE_FILE=path  Baseline README to compare (default: README.md)
+    #|  REGRESSION_PCT=N    Flag regression if slower by N percent (default: 0)
+    #|  TINYCC_MBT_BIN=path
+    #|  TINYCC_REF_BIN=path
+    #|  CLANG_BIN=path
+    #|  CLANG_FLAGS="..." Extra flags for clang (default: none)
+  println(usage)
+}
+
+///|
+fn main {
+  let args = @env.args()
+  if args.length() > 1 && (args[1] == "-h" || args[1] == "--help") {
+    print_usage()
+    return
+  }
+
+  let root_dir = resolve_root_dir()
+  let vc_file = root_dir + "/refs/vc/v.c"
+  let vc_patch = root_dir + "/refs/vc_patches/arm64_closure_bytes.patch"
+  let tinycc_dir = root_dir + "/refs/tinycc"
+  let tinycc_mbt_c_dir = root_dir + "/tests/tinycc_mbt_c"
+  let out_dir = root_dir + "/target/bench"
+
+  let tinycc_mbt_bin = env_or(
+    "TINYCC_MBT_BIN",
+    root_dir + "/_build/native/release/build/fastcc.exe",
+  )
+  let tinycc_ref_bin = env_or("TINYCC_REF_BIN", tinycc_dir + "/tcc")
+  let clang_bin = env_or("CLANG_BIN", "clang")
+  let clang_flags = split_ws(env_or("CLANG_FLAGS", ""))
+  let dataset = env_or("DATASET", "vc")
+  let apply_vc_patch = is_truthy(env_or("APPLY_VC_PATCH", "1"))
+  let tinycc_sources = split_ws(env_or("TINYCC_SOURCES", ""))
+  let repeat = @string.parse_int(env_or("REPEAT", "1"))
+  let warmup = env_or("WARMUP", "0") == "1"
+  let build_mbt = env_or("BUILD_MBT", "1")
+  let detail = env_or("DETAIL", "0") == "1"
+  let baseline_file = env_or("BASELINE_FILE", root_dir + "/README.md")
+  let regression_pct = @string.parse_double(env_or("REGRESSION_PCT", "0"))
+
+  if build_mbt == "1" {
+    println("Building fastcc.mbt (" + tinycc_mbt_bin + ")")
+    let build_res = @process.run(
+      "moon",
+      ["build", "--release", "--target", "native", "src"],
+      cwd=root_dir,
+    )
+    if build_res.exit_code != 0 {
+      @env.exit(build_res.exit_code)
+    }
+  }
+
+  if !is_executable_file(tinycc_mbt_bin) {
+    eprintln("error: fastcc.mbt executable missing at " + tinycc_mbt_bin)
+    @env.exit(1)
+  }
+  if !is_executable_file(tinycc_ref_bin) {
+    eprintln("error: refs/tinycc executable missing at " + tinycc_ref_bin)
+    @env.exit(1)
+  }
+  if !command_exists(clang_bin) {
+    eprintln("error: clang missing at " + clang_bin)
+    @env.exit(1)
+  }
+
+  @fs.mkdir(out_dir, recursive=true, allow_existing=true)
+
+  let compat_include = root_dir + "/compat/include"
+  let sources : Array[SourceItem] = []
+
+  match dataset {
+    "vc" => {
+      let src = apply_vc_patch_if_needed(
+        apply_vc_patch, vc_file, vc_patch, out_dir,
+      )
+      sources.push({ group: "vc", path: src, includes: [compat_include], })
+    }
+    "tinycc" => {
+      let names = if tinycc_sources.is_empty() {
+        ["tcc.c"]
+      } else {
+        tinycc_sources
+      }
+      let includes = [compat_include, tinycc_dir, tinycc_dir + "/include"]
+      for name in names {
+        let p = if @path.Path(name).is_absolute() {
+          name
+        } else {
+          tinycc_dir + "/" + name
+        }
+        sources.push({ group: "tinycc", path: p, includes, })
+      }
+    }
+    "tinycc_mbt_c" => {
+      let include_dir = tinycc_mbt_c_dir + "/include"
+      let lib_dir = tinycc_mbt_c_dir + "/lib"
+      let includes = [include_dir, lib_dir]
+      sources.push({
+        group: "tinycc_mbt_c",
+        path: tinycc_mbt_c_dir + "/tinycc.c",
+        includes,
+      })
+      if is_dir(lib_dir) {
+        for name in @fs.readdir(lib_dir, sort=true) {
+          if name.has_suffix(".c") {
+            sources.push({
+              group: "tinycc_mbt_c",
+              path: lib_dir + "/" + name,
+              includes,
+            })
+          }
+        }
+      }
+    }
+    _ => {
+      eprintln("error: unknown DATASET " + dataset)
+      @env.exit(1)
+    }
+  }
+
+  if sources.is_empty() {
+    eprintln("error: no sources selected")
+    @env.exit(1)
+  }
+  for item in sources {
+    if !is_regular_file(item.path) {
+      eprintln("error: missing source " + item.path)
+      @env.exit(1)
+    }
+  }
+
+  let warmup_str = if warmup { "True" } else { "False" }
+  println(
+    "Benchmarking " +
+    sources.length().to_string() +
+    " files (dataset=" +
+    dataset +
+    ", repeat=" +
+    repeat.to_string() +
+    ", warmup=" +
+    warmup_str +
+    ")",
+  )
+
+  let mbt_args = if detail { ["-bench"] } else { [] }
+  let (mbt_time, mbt_phases) = run_compile(
+    "tinycc_mbt", tinycc_mbt_bin, mbt_args, detail, sources, out_dir, compat_include,
+    repeat, warmup,
+  )
+  let (ref_time, _) = run_compile(
+    "tinycc_ref",
+    tinycc_ref_bin,
+    ["-B", tinycc_dir],
+    false,
+    sources,
+    out_dir,
+    compat_include,
+    repeat,
+    warmup,
+  )
+  let (clang_time, _) = run_compile(
+    "clang", clang_bin, clang_flags, false, sources, out_dir, compat_include, repeat,
+    warmup,
+  )
+
+  let inf = 1.0 / 0.0
+  let ratio_mbt_ref = if ref_time > 0.0 { mbt_time / ref_time } else { inf }
+  let ratio_mbt_clang = if clang_time > 0.0 {
+    mbt_time / clang_time
+  } else {
+    inf
+  }
+  let ratio_ref_clang = if clang_time > 0.0 {
+    ref_time / clang_time
+  } else {
+    inf
+  }
+
+  println("fastcc.mbt total: " + format_fixed(mbt_time, 3) + "s")
+  println("refs/tinycc total: " + format_fixed(ref_time, 3) + "s")
+  println("clang total: " + format_fixed(clang_time, 3) + "s")
+  println("ratio (mbt/ref): " + format_fixed(ratio_mbt_ref, 2) + "x")
+  println("ratio (mbt/clang): " + format_fixed(ratio_mbt_clang, 2) + "x")
+  println("ratio (ref/clang): " + format_fixed(ratio_ref_clang, 2) + "x")
+
+  let denom = 1000.0 * repeat.to_double()
+  let avg_parse = mbt_phases.parse_us.to_double() / denom
+  let avg_sem = mbt_phases.sem_us.to_double() / denom
+  let avg_codegen = mbt_phases.codegen_us.to_double() / denom
+  let avg_total = mbt_phases.total_us.to_double() / denom
+  if detail {
+    println(
+      "fastcc.mbt phases (avg ms): parse=" +
+      format_fixed(avg_parse, 3) +
+      " sem=" +
+      format_fixed(avg_sem, 3) +
+      " codegen=" +
+      format_fixed(avg_codegen, 3) +
+      " total=" +
+      format_fixed(avg_total, 3),
+    )
+  }
+
+  match load_baseline(baseline_file, dataset) {
+    Some(baseline) => {
+      println("Baseline (" + baseline_file + ")")
+      let mut any_regression = false
+      match baseline.mbt_total_s {
+        Some(b) =>
+          if report_delta("fastcc.mbt total", mbt_time, b, "s", regression_pct) {
+            any_regression = true
+          }
+        None => ()
+      }
+      match baseline.ratio_mbt_ref {
+        Some(b) =>
+          if report_delta(
+              "ratio (mbt/ref)", ratio_mbt_ref, b, "x", regression_pct,
+            ) {
+            any_regression = true
+          }
+        None => ()
+      }
+      if detail {
+        match baseline.phase_total_ms {
+          Some(b) =>
+            if report_delta("phases total", avg_total, b, "ms", regression_pct) {
+              any_regression = true
+            }
+          None => ()
+        }
+      }
+      if any_regression {
+        println("Regression detected.")
+      } else {
+        println("No regression detected.")
+      }
+    }
+    None =>
+      println(
+        "Baseline not found for DATASET=" + dataset + " in " + baseline_file,
+      )
+  }
+}
