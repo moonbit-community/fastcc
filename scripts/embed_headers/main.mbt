@@ -18,7 +18,7 @@ async fn collect_files_recursive(
     match kind {
       Directory => collect_files_recursive(root_dir~, path, files)
       _ => {
-        let bytes = @fs.read_file(path.to_string()).text()
+        let bytes = @fs.read_text(path.to_string())
         let rel_path = path.relative(base=root_dir)
         files[rel_path.to_string()] = bytes
       }
@@ -65,7 +65,7 @@ fn main {
     buffer.write_string(",\n")
   }
   buffer.write_string("}")
-  @fs.write_file(
+  @fs.write_text(
     output_path.to_string(),
     "pub let headers : Map[String, String] = \{buffer.to_string()}\n",
     permission=0o644,
